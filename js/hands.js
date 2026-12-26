@@ -1,5 +1,5 @@
 // Waving, and animals. Same rules as Derma for the computer (derma/ui/pointer.py, app.js, animal_pose.py).
-const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]], PALM = [0, 5, 9, 13, 17], PAWS = [7, 10, 13, 16];
+const PINCH = 0.35, FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]], PALM = [0, 5, 9, 13, 17], PAWS = [7, 10, 13, 16];
 const d = (a, b, k) => Math.hypot((a.x - b.x) * k, a.y - b.y);
 export const isOpen = (h, aspect) => FINGERS.every(([p, t]) => d(h[t], h[0], aspect) > 1.12 * d(h[p], h[0], aspect));
 export const palm = (h) => ({ x: PALM.reduce((s, i) => s + h[i].x / 5, 0), y: PALM.reduce((s, i) => s + h[i].y / 5, 0) });
@@ -69,3 +69,64 @@ export const ANIMAL_SPOTS = {
   horse: "hips, shoulders, elbows, hocks, side of the face", cow: "hips, hocks, front knees, shoulders", sheep: "hips, hocks, front knees, shoulders",
   zebra: "hips, shoulders, elbows, hocks", giraffe: "hips, shoulders, front knees, chest", elephant: "hips, shoulders, elbows, cheek", bird: "breastbone, hocks, foot pads",
 };
+
+/* ---------- the hand cursor ---------- */
+const straight = (h, a) => FINGERS.map(([p, t]) => d(h[t], h[0], a) > 1.12 * d(h[p], h[0], a));
+/** Index finger out, and either two of the others curled or the index clearly the longest. */
+export function isPointing(h, a) {
+  const [index, ...rest] = straight(h, a);
+  if (!index) return false;
+  if (rest.filter((v) => !v).length >= 2) return true;
+  const [i, m, r, p] = FINGERS.map(([, t]) => d(h[t], h[0], a));
+  return i > 1.15 * r && i > 1.15 * p && i > 1.05 * m;
+}
+export const pinchRatio = (h, a) => { const s = d(h[9], h[0], a); return s > 1e-9 ? d(h[4], h[8], a) / s : 9; };
+
+/** The box in front of the body that the whole screen maps to, for the arm nearest this hand (x is multiplied by the aspect). */
+export function bodyBox(pose, c, a) {
+  if (!pose || Math.min(pose[11].visibility, pose[12].visibility) < 0.4) return null;
+  const at = (i) => [pose[i].x * a, pose[i].y], far = ([x, y]) => Math.hypot(c.x * a - x, c.y - y), ls = at(11), rs = at(12), sw = Math.hypot(ls[0] - rs[0], ls[1] - rs[1]);
+  if (sw < 0.03 * a) return null;
+  const wrists = [15, 16].filter((i) => pose[i].visibility >= 0.3).sort((i, j) => far(at(i)) - far(at(j)));
+  const sh = (wrists.length ? wrists[0] === 15 : far(ls) <= far(rs)) ? ls : rs, out = sh[0] - (ls[0] + rs[0]) / 2 >= 0 ? 1 : -1;
+  const cx = sh[0] + out * 0.25 * sw, cy = sh[1] - 0.2 * sw, w = 1.4 * sw, h = 1.2 * sw;
+  return { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, facing: pose[11].x > pose[12].x };
+}
+
+/** Which hand is the cursor and where it points: {sx, sy} 0..1 of the screen, pointing, pinch, open. Keeps to the same hand. */
+export class Pointer {
+  constructor() { this.prev = null; this.pinch = false; this.box = null; }
+  update(hands, pose, a) {
+    if (!hands.length) return null;
+    const wrists = pose ? [15, 16].filter((i) => pose[i].visibility >= 0.3).map((i) => pose[i]) : [];
+    const rank = hands.map((h) => {
+      const c = palm(h), near = !!this.prev && Math.hypot(h[8].x - this.prev.x, h[8].y - this.prev.y) < 0.12, size = d(h[9], h[0], a);
+      const pinch = pinchRatio(h, a) < (this.pinch ? 0.5 : PINCH), pointing = isPointing(h, a);
+      return { h, c, pinch, pointing, key: [near, wrists.some((w) => d(c, w, a) < Math.max(0.08, 2.5 * size)), pointing || pinch, -h[8].y].map(Number) };
+    }).sort((p, q) => { for (let i = 0; i < 4; i++) if (p.key[i] !== q.key[i]) return q.key[i] - p.key[i]; return 0; });
+    const { h, c, pinch, pointing } = rank[0], k = h[5];               // the knuckle moves the cursor: steadier than the fingertip
+    this.prev = h[8]; this.pinch = pinch;
+    let b = bodyBox(pose, c, a), sx, sy;
+    if (b) {
+      const o = this.box; if (o && o.facing === b.facing) for (const n of ["x0", "y0", "x1", "y1"]) b[n] = 0.85 * o[n] + 0.15 * b[n];
+      const bx = (k.x * a - b.x0) / (b.x1 - b.x0); sx = b.facing ? 1 - bx : bx; sy = (k.y - b.y0) / (b.y1 - b.y0);
+    } else { sx = 1 - (k.x - 0.2) / 0.6; sy = (k.y - 0.15) / 0.55; }
+    this.box = b;
+    const cl = (v) => Math.max(0, Math.min(1, v));
+    return { sx: cl(sx), sy: cl(sy), pinch, pointing, open: isOpen(h, a) && !pinch, hand: h };
+  }
+}
+/** Steady when the hand is still, quick when it moves (one euro filter). */
+export function steady(minCut = 1, beta = 0.01) {
+  let x = null, dx = 0; const al = (c, dt) => 1 / (1 + 1 / (2 * Math.PI * c * dt));
+  const f = (v, dt) => { if (x === null || dt <= 0) return x = v; dx += ((v - x) / dt - dx) * al(1, dt); return x += (v - x) * al(minCut + beta * Math.abs(dx), dt); };
+  f.reset = () => { x = null; dx = 0; }; return f;
+}
+/** The square around a wrist the body model sees, to look for a hand that is far away and small. Sizes in parts of the height. */
+export function wristSquare(pose, arm, a) {
+  const [el, wr, pk, ix] = arm ? [14, 16, 18, 20] : [13, 15, 17, 19], w = pose[wr];
+  if (w.visibility < 0.4) return null;
+  const t = { x: (pose[pk].x + pose[ix].x) / 2, y: (pose[pk].y + pose[ix].y) / 2 }, side = Math.max(0.09, 4 * d(t, w, a), pose[el].visibility >= 0.3 ? 1.2 * d(w, pose[el], a) : 0);
+  const x = w.x + 0.6 * (t.x - w.x), y = w.y + 0.6 * (t.y - w.y);
+  return x > -0.05 && x < 1.05 && y > -0.05 && y < 1.05 ? { x, y, side } : null;
+}

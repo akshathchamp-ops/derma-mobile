@@ -1,4 +1,5 @@
 // The heavier models, off the main thread so the video stays smooth: animal joints, pressure sore or not, and its stage.
+import { decode } from "./finder.js";
 import * as ort from "../vendor/ort/ort.wasm.min.mjs";
 ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = new URL("../vendor/ort/", import.meta.url).href;
 const nets = {};
@@ -18,6 +19,21 @@ const jobs = {
     for (let j = 0; j < 17; j++) { const [x, a] = top(X.data, j), [y, b] = top(Y.data, j); out.push([x, y, Math.min(a, b)]); }
     return out;
   },
+  // open wounds in a picture: [{ poly: [[x, y], ...] in 0..1, score }]. Seen twice, also mirrored.
+  async find(img) {
+    const n = img.width, zero = [0, 0, 0], full = [255, 255, 255], flip = new ImageData(n, n), px = new Uint32Array(img.data.buffer), fx = new Uint32Array(flip.data.buffer);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) fx[y * n + x] = px[y * n + n - 1 - x];
+    const look = async (im) => { const o = Object.values(await run("wound", im, zero, full)); return decode(o.find((t) => t.dims.length === 3), o.find((t) => t.dims.length === 4), n); };
+    const one = await look(img); if (!one.length) return [];
+    const two = await look(flip), out = [];
+    for (const f of one) {
+      const g = two.find((t) => { const b = [1 - t.box[2], t.box[1], 1 - t.box[0], t.box[3]], w = Math.min(b[2], f.box[2]) - Math.max(b[0], f.box[0]), h = Math.min(b[3], f.box[3]) - Math.max(b[1], f.box[1]); return w > 0 && h > 0 && w * h > 0.4 * (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]); });
+      if (!g) continue;
+      out.push({ poly: f.poly, box: f.box, score: Math.min(f.score, g.score) });
+    }
+    return out;
+  },
+  async sore(img) { return Object.values(await run("sore", img, [0, 0, 0], [255, 255, 255]))[0].data[1]; },
   async wound(img) {
     const zero = [0, 0, 0], full = [255, 255, 255];
     const sore = Object.values(await run("sore", img, zero, full))[0].data[1];

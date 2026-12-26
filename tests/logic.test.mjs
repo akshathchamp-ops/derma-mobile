@@ -1,6 +1,6 @@
 // node --test tests/      (reference.json: answers from Derma for the computer for the same input)
 import test from "node:test"; import assert from "node:assert"; import { readFileSync } from "node:fs";
-import * as B from "../js/body.js"; import * as W from "../js/wound.js"; import * as H from "../js/hands.js";
+import * as B from "../js/body.js"; import * as W from "../js/wound.js"; import * as H from "../js/hands.js"; import { wordsIn } from "../js/voice.js"; import { decode } from "../js/finder.js";
 const R = JSON.parse(readFileSync(new URL("reference.json", import.meta.url)));
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m || ""} ${a} vs ${b}`);
 const MIN = 60000;
@@ -53,4 +53,22 @@ test("a paw is never a hand, but someone stroking the animal keeps theirs", () =
 test("healing trend", () => {
   const D = 864e5; assert.equal(W.trend([{ time: 0, area: 4 }]), null); assert.equal(W.trend([{ time: 0, area: 4 }, { time: D / 2, area: 3 }]), null);
   const t = W.trend([{ time: 0, area: 4 }, { time: 7 * D, area: 3 }]); near(t.pct, -25, 1e-6); assert.equal(t.status, "Getting smaller");
+});
+test("the hand cursor matches the computer version", () => {
+  for (const c of R.pointer) {
+    const hands = c.hands.map((h) => h.map(([x, y]) => ({ x, y }))), pose = c.pose && Array.from({ length: 33 }, (_, i) => { const p = c.pose[i]; return p ? { x: p[0], y: p[1], visibility: p[3] } : { x: 0.5, y: 0.5, visibility: 0.9 }; });
+    const p = new H.Pointer().update(hands, pose, 16 / 9), w = c.is_;
+    assert.equal(hands.indexOf(p.hand), w.hand); for (const k of ["pinch", "pointing", "open"]) assert.equal(p[k], w[k], k); near(p.sx, w.sx, 2e-3, "sx"); near(p.sy, w.sy, 2e-3, "sy");
+  }
+});
+test("only the words help and stop, and only when it is sure", () => {
+  const r = (...w) => ({ result: w.map(([word, conf]) => ({ word, conf })) });
+  assert.deepEqual(wordsIn(r(["help", 1])), ["help"]); assert.deepEqual(wordsIn(r(["help", 0.66])), []); assert.deepEqual(wordsIn(r(["stop", 0.7], ["[unk]", 1])), ["stop"]); assert.deepEqual(wordsIn({ text: "" }), []);
+});
+test("the wound finder's answer becomes an outline", () => {
+  const h = 20, w = 20, N = 3, D = new Float32Array(6 * N), P = new Float32Array(w * h), put = (i, v) => v.forEach((x, r) => D[r * N + i] = x);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) P[y * w + x] = Math.hypot(x - 10, y - 8) < 4 ? 5 : -5;
+  put(0, [50, 40, 50, 50, 0.8, 1]); put(1, [51, 40, 50, 50, 0.6, 1]); put(2, [20, 80, 10, 10, 0.1, 1]);
+  const o = decode({ dims: [1, 6, N], data: D }, { dims: [1, 1, h, w], data: P }, 100); assert.equal(o.length, 1);
+  near(W.area(o[0].poly.map(([x, y]) => [x * 20, y * 20])), Math.PI * 16, 8); near(o[0].score, 0.8, 1e-6);
 });

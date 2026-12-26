@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Derma Mobile</title>
-<meta name="claude:search" content="Phone app that watches how a patient is lying with the camera, counts down to the next turn, sounds a nurse alarm, and checks a photographed wound. Tabs for Watch, Wound, Records and Settings, with a big red Call nurse button. Also known as a bedsore monitor or pressure injury checker.">
+<meta name="claude:search" content="Phone app that watches how a patient is lying with the camera, counts down to the next turn, sounds a nurse alarm, and checks a photographed wound. It also finds open wounds in the picture, and works by hand gestures and voice. Tabs for Watch, Wound, Records and Settings, with a big red Call nurse button. Also known as a bedsore monitor or pressure injury checker.">
 <meta name="description" content="Derma on your phone: watch lying positions, turn on time, check wounds. Everything stays on the phone.">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,7 +26,7 @@
   <div class="stage" id="stage">
     <video id="video" playsinline muted></video>
     <canvas id="over"></canvas>
-    <div class="aim" aria-hidden="true"></div>
+    <div class="aim" aria-hidden="true"></div><div class="aim-t" id="aim-t" hidden></div>
     <div class="msg" id="msg"><b id="msg-t">Watch the patient with this phone</b><span id="msg-s">Prop the phone up so it sees the whole bed. The video stays on this phone.</span><button class="btn primary big" id="start">Start camera</button></div>
     <div class="tag" id="tag" hidden></div>
     <button class="flip" id="flip" aria-label="Switch between back and front camera"><svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 0 1 15-2.5M20 15a8.5 8.5 0 0 1-15 2.5M19.5 3v4h-4M4.5 21v-4h4"/></svg><span id="flip-t">Back camera</span></button>
@@ -42,6 +42,9 @@
         <button class="btn wide" id="turned">Patient was turned</button>
       </div>
       <div class="card" id="alerts-card"><h3>Alerts</h3><div id="alerts"></div></div>
+      <div class="card ear" id="ear"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span id="voice-t">Call the nurse by saying “help”</span><button class="btn" id="voice">Turn on</button></div>
+      <div class="card" id="checks-card" hidden><h3>Posture</h3><div class="kv" id="checks"></div></div>
+      <div class="card" id="spots-card" hidden><h3>Time lying on each spot</h3><div id="spots"></div></div>
       <div class="card" id="animal-card" hidden><h3>Animal</h3><h2 id="animal"></h2><div class="sub" id="animal-sub"></div></div>
     </section>
 
@@ -54,7 +57,7 @@
       <div id="w-edit" hidden>
         <div class="hint" id="w-hint">Draw a circle around the wound with your finger</div>
         <div class="photo"><canvas id="photo"></canvas></div>
-        <div class="row" id="w-tools" hidden><button class="btn" id="redo">Draw again</button><button class="btn" id="own" hidden>Use my line</button><button class="btn" id="scale">Measure size</button></div>
+        <div class="row" id="w-tools" hidden><button class="btn" id="redo">Draw again</button><button class="btn" id="other" hidden></button><button class="btn" id="own" hidden>Use my line</button><button class="btn" id="scale">Measure size</button></div>
         <div id="result"></div>
         <div class="card" id="save-card" hidden>
           <label>Where is it?<select id="site"></select></label>
@@ -66,18 +69,26 @@
       <p class="fine">Derma helps you look. It is not a doctor. Show any open wound to a nurse or doctor.</p>
     </section>
 
-    <section class="t-records"><div id="records"></div></section>
+    <section class="t-records"><div id="records"></div><div class="card"><h2>What happened</h2><div id="log"></div></div></section>
 
     <section class="t-settings">
       <div class="card">
         <label>Turn the patient every<select id="s-turn"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option></select></label>
         <label>Number to call<input type="tel" id="s-phone" placeholder="Nurse or family" autocomplete="off"></label>
         <label class="check"><input type="checkbox" id="s-wave">Wave at the camera to call the nurse (both hands to stop)</label>
-        <label class="check"><input type="checkbox" id="s-lines">Show the skeleton on the video</label>
+        <label class="check"><input type="checkbox" id="s-voice">Say “help” to call the nurse, “stop” to stop the alarm</label>
+        <label class="check"><input type="checkbox" id="s-point">Point a finger to press buttons (front camera)</label>
+        <label class="check"><input type="checkbox" id="s-find">Find open wounds by itself</label>
+        <label class="check"><input type="checkbox" id="s-lines">Show the skeleton and points on the video</label>
       </div>
-      <div class="card" id="offline-card"><h3>Use without internet</h3><div class="sub">Saves the whole app on this phone, about 90 MB. Best on Wi-Fi.</div><button class="btn wide" id="offline">Save for offline</button></div>
+      <div class="card"><h3>Hands and voice</h3><ul>
+        <li><b>Wave one open hand:</b> calls the nurse</li>
+        <li><b>Wave both hands:</b> stops the alarm</li>
+        <li><b>Point one finger:</b> moves the blue circle. Hold it on a button to press, or pinch. Front camera only</li>
+        <li><b>Say “help” or “stop”:</b> when voice is turned on</li></ul></div>
+      <div class="card" id="offline-card"><h3>Use without internet</h3><div class="sub">Saves the whole app on this phone, about 160 MB. Best on Wi-Fi.</div><button class="btn wide" id="offline">Save for offline</button></div>
       <div class="card"><h3>Good to know</h3><ul>
-        <li>Everything runs on this phone. Photos and video are never sent anywhere.</li>
+        <li>Everything runs on this phone. Photos, video and sound are never sent anywhere.</li>
         <li>Keep Derma open and the phone plugged in. It stops watching when you lock the phone or open another app.</li>
         <li>The alarm sounds on this phone, at the volume the phone is set to. It does not message anyone by itself.</li>
         <li>The pressure mat needs Derma on a computer.</li></ul></div>
@@ -96,9 +107,10 @@
 </footer>
 
 <div class="alarm" id="alarm" hidden role="alertdialog" aria-label="Bedsore pain alert">
-  <div><div class="bang">!</div><h1>Bedsore pain alert</h1><p>Nurse needed</p>
-    <button id="stop">Stop alarm</button><a id="tel" hidden></a><p class="how">or wave <b>both hands</b> at the camera</p><div class="wave2"><i id="wave2"></i></div></div>
+  <div><div class="bang">!</div><h1>Bedsore pain alert</h1><p id="why">Nurse needed</p>
+    <button id="stop">Stop alarm</button><a id="tel" hidden></a><p class="how">or wave <b>both hands</b> at the camera<span id="say-stop" hidden>, or say <b>“stop”</b></span></p><div class="wave2"><i id="wave2"></i></div></div>
 </div>
+<div class="hand" id="hand" hidden></div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

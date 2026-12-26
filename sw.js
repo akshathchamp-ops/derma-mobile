@@ -1,8 +1,8 @@
 // Works without internet: the app's own files come from the network when there is one (always the newest
 // version), the big model files are kept after the first use.
-const CACHE = "derma-1";
-const SHELL = ["./", "index.html", "app.css", "manifest.webmanifest", "js/app.js", "js/body.js", "js/hands.js", "js/wound.js", "js/alarm.js", "js/store.js", "js/worker.js", "fonts/Geist-Variable.woff2", "icons/icon-192.png"];
-const BIG = ["vendor/mediapipe/vision_bundle.mjs", "vendor/mediapipe/vision_wasm_internal.js", "vendor/mediapipe/vision_wasm_internal.wasm", "models/pose_landmarker_lite.task", "models/hand_landmarker.task", "models/efficientdet_lite0.tflite",
+const CACHE = "derma-2";
+const SHELL = ["./", "index.html", "app.css", "manifest.webmanifest", "js/app.js", "js/body.js", "js/hands.js", "js/wound.js", "js/alarm.js", "js/store.js", "js/worker.js", "js/voice.js", "js/finder.js", "fonts/Geist-Variable.woff2", "icons/icon-192.png"];
+const BIG = ["vendor/mediapipe/vision_bundle.mjs", "vendor/mediapipe/vision_wasm_internal.js", "vendor/mediapipe/vision_wasm_internal.wasm", "models/pose_landmarker_full.task", "models/pose_landmarker_lite.task", "models/wound.onnx", "models/voice-en.tar.gz", "vendor/vosk/vosk.js", "models/hand_landmarker.task", "models/efficientdet_lite0.tflite",
   "vendor/ort/ort.wasm.min.mjs", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "models/sore.onnx", "models/stage.onnx", "models/animal.onnx"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("derma-") && n !== CACHE).map((n) => caches.delete(n)))).then(() => clients.claim())));
