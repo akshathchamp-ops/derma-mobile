@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Derma Mobile</title>
+<meta name="claude:search" content="Phone app that watches how a patient is lying with the camera, counts down to the next turn, sounds a nurse alarm, and checks a photographed wound. Tabs for Watch, Wound, Records and Settings, with a big red Call nurse button. Also known as a bedsore monitor or pressure injury checker.">
 <meta name="description" content="Derma on your phone: watch lying positions, turn on time, check wounds. Everything stays on the phone.">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<script>const t = localStorage.getItem("theme"); if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");</script>
+<script>let t = null; try { t = localStorage.getItem("theme"); } catch {} if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");</script>
 <link rel="stylesheet" href="app.css">
 </head>
 <body data-tab="watch">
@@ -47,7 +48,7 @@
     <section class="t-wound">
       <div id="w-take">
         <button class="btn primary huge" id="shoot">Take a photo of the wound</button>
-        <label class="btn wide">Choose a photo<input type="file" id="pick" accept="image/*" hidden></label>
+        <label class="btn wide"><span id="pick-t">Choose a photo</span><input type="file" id="pick" accept="image/*" hidden></label>
         <div class="card"><h3>For a good photo</h3><ul><li>Bright, even light. No flash</li><li>About 30 cm away, straight above the wound</li><li>Put a bank card next to it to measure the size</li></ul></div>
       </div>
       <div id="w-edit" hidden>
@@ -74,7 +75,7 @@
         <label class="check"><input type="checkbox" id="s-wave">Wave at the camera to call the nurse (both hands to stop)</label>
         <label class="check"><input type="checkbox" id="s-lines">Show the skeleton on the video</label>
       </div>
-      <div class="card"><h3>Use without internet</h3><div class="sub">Saves the whole app on this phone, about 90 MB. Best on Wi-Fi.</div><button class="btn wide" id="offline">Save for offline</button></div>
+      <div class="card" id="offline-card"><h3>Use without internet</h3><div class="sub">Saves the whole app on this phone, about 90 MB. Best on Wi-Fi.</div><button class="btn wide" id="offline">Save for offline</button></div>
       <div class="card"><h3>Good to know</h3><ul>
         <li>Everything runs on this phone. Photos and video are never sent anywhere.</li>
         <li>Keep Derma open and the phone plugged in. It stops watching when you lock the phone or open another app.</li>

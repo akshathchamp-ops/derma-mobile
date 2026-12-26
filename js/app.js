@@ -23,7 +23,7 @@ function show(t) {
   if (cam.on) $("msg").hidden = true; else idle(t);
 }
 $("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.t); };
-$("theme").onclick = () => { const d = root.classList.toggle("dark"); localStorage.setItem("theme", d ? "dark" : "light"); bar(); };
+$("theme").onclick = () => { const d = root.classList.toggle("dark"); try { localStorage.setItem("theme", d ? "dark" : "light"); } catch { /* private mode */ } bar(); };
 const bar = () => { document.querySelector("meta[name=theme-color]").content = root.classList.contains("dark") ? "#1B1C1E" : "#FFFFFF"; };
 bar();
 addEventListener("pointerdown", alarm.unlock, true);
@@ -42,7 +42,7 @@ async function startCamera() {
     cam.stream = s; video.srcObject = s; await video.play();
     s.getVideoTracks()[0].onended = () => { if (cam.stream === s) { stopCamera(); message("The camera stopped", "Another app may be using it.", "Start again"); } };
   } catch (e) {
-    return message("No camera", e.name === "NotAllowedError" ? "Allow the camera for this page in the phone's settings, then try again." : "The camera could not be opened. Close other apps that use it.", "Try again");
+    return message("No camera", e.name === "NotAllowedError" ? "Allow the camera for this page, then try again. In the Claude app it can't be used: open this page in Safari or Chrome. Choosing a photo works everywhere." : "The camera could not be opened. Close other apps that use it.", "Try again");
   }
   cam.on = true; $("stage").classList.toggle("front", set.front); $("flip").hidden = false; $("msg").hidden = true;
   awake(); loadWatch();
@@ -199,7 +199,7 @@ $("shoot").onclick = async () => { if (!cam.on) await startCamera(); else if (vi
 $("pick").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   const url = URL.createObjectURL(f), im = new Image(); im.src = url;
-  try { await im.decode(); takePhoto(im, im.naturalWidth, im.naturalHeight); } catch { alert("This photo could not be opened."); } finally { URL.revokeObjectURL(url); }
+  try { await im.decode(); takePhoto(im, im.naturalWidth, im.naturalHeight); } catch { $("pick-t").textContent = "That photo could not be opened. Choose another"; } finally { URL.revokeObjectURL(url); }
 };
 $("again").onclick = () => { shot = null; document.body.classList.remove("editing"); $("w-take").hidden = false; $("w-edit").hidden = true; };
 $("redo").onclick = () => { Object.assign(shot, { mode: "draw", line: [], poly: null, snapped: null, ai: null }); step(); };
@@ -262,7 +262,7 @@ function measure() {
 $("save").onclick = async () => {
   const [x1, y1, x2, y2] = bounds(shot.poly), c = document.createElement("canvas"), side = 1.5 * Math.max(x2 - x1, y2 - y1); c.width = c.height = 200; const k = 200 / side; c.getContext("2d").setTransform(k, 0, 0, k, 100 - (x1 + x2) / 2 * k, 100 - (y1 + y2) / 2 * k); c.getContext("2d").drawImage(shot.pic, 0, 0);
   const r = shot.result; $("save").disabled = true;
-  try { await store.add({ time: Date.now(), site: $("site").value, label: label(shot.ai), area: r.area || null, length: r.length || null, width: r.width || null, push: r.push?.total ?? null, tissue: r.tissue, thumb: c.toDataURL("image/jpeg", 0.8) }); navigator.storage?.persist?.(); $("save").textContent = "Saved"; } catch (e) { console.error(e); $("save").disabled = false; alert("Could not save. The phone may be full or in private mode."); }
+  try { await store.add({ time: Date.now(), site: $("site").value, label: label(shot.ai), area: r.area || null, length: r.length || null, width: r.width || null, push: r.push?.total ?? null, tissue: r.tissue, thumb: c.toDataURL("image/jpeg", 0.8) }); navigator.storage?.persist?.(); $("save").textContent = "Saved"; } catch (e) { console.error(e); $("save").disabled = false; $("save").textContent = "Could not save. Try again"; }
 };
 
 /* ---------- records ---------- */
@@ -273,14 +273,15 @@ async function renderRecords() {
   html($("records"), Object.entries(by).map(([site, cs]) => { const t = W.trend(cs); return `<div class="card"><h2>${esc(site)}</h2>${t ? `<div class="trend ${t.pct <= -5 ? "good" : t.pct >= 5 ? "poor" : ""}">${t.status} (${t.pct > 0 ? "+" : ""}${t.pct.toFixed(0)}% a week)</div>` : `<div class="sub">Measure the size on two different days to see if it is healing.</div>`}
     ${cs.map((c) => `<div class="rec"><img src="${c.thumb}" alt=""><div><b>${esc(c.label)}</b><div class="sub">${new Date(c.time).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${c.area ? ` · ${c.area.toFixed(1)} cm²` : ""}</div></div><button data-del="${c.id}" aria-label="Delete">×</button></div>`).join("")}</div>`; }).join(""));
 }
-$("records").onclick = async (e) => { const b = e.target.closest("[data-del]"); if (b && confirm("Delete this check?")) { await store.remove(+b.dataset.del); renderRecords(); } };
+$("records").onclick = async (e) => { const b = e.target.closest("[data-del]"); if (!b) return; if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "Delete?"; setTimeout(() => { b.classList.remove("sure"); b.textContent = "×"; }, 3000); } else { await store.remove(+b.dataset.del); renderRecords(); } };
 
 /* ---------- settings ---------- */
 $("s-turn").value = set.turn; $("s-phone").value = set.phone; $("s-wave").checked = set.wave; $("s-lines").checked = set.lines;
 $("s-turn").onchange = (e) => { timer.interval = set.turn = +e.target.value; chimed = false; saveSet(); }; $("s-phone").oninput = (e) => { set.phone = e.target.value.trim(); saveSet(); };
 $("s-wave").onchange = (e) => { set.wave = e.target.checked; saveSet(); }; $("s-lines").onchange = (e) => { set.lines = e.target.checked; saveSet(); };
-const sw = navigator.serviceWorker;
-sw?.register("sw.js").catch((e) => console.warn("No offline use:", e.message));
+let sw = null; try { sw = navigator.serviceWorker; } catch { /* not allowed on this page */ }
+sw?.register("sw.js").catch(() => { $("offline-card").hidden = true; });
+if (!sw) $("offline-card").hidden = true;
 sw?.addEventListener("message", ({ data: { offline: p } }) => { if (p === undefined) return; $("offline").disabled = p >= 0; $("offline").textContent = p < 0 ? "Stopped. Try again" : p >= 1 ? "Saved. Works without internet" : `Saving ${Math.round(100 * p)}%`; });
 $("offline").onclick = async () => { if (!sw?.controller) return void ($("offline").textContent = "Reload the page, then try again"); $("offline").disabled = true; $("offline").textContent = "Saving 0%"; navigator.storage?.persist?.(); sw.controller.postMessage("offline"); };
 
