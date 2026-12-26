@@ -37,7 +37,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: tou
 .msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; color: #F1F1EF; background: rgba(27, 27, 26, .8); }
 .msg b { font-size: 19px; } .msg span { color: #C9C9C4; max-width: 340px; font-size: 15px; } .msg .btn { margin-top: 8px; }
 .tag { position: absolute; left: 10px; top: 10px; padding: 5px 11px; border-radius: 6px; background: rgba(17, 17, 17, .75); color: #fff; font-weight: 500; }
-.flip { position: absolute; right: 8px; top: 8px; background: rgba(17, 17, 17, .65); color: #fff; }
+.flip { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 14px 0 11px; border: 1px solid rgba(255, 255, 255, .3); border-radius: 22px; background: rgba(17, 17, 17, .75); color: #fff; font-size: 15px; font-weight: 600; } .flip svg { width: 20px; height: 20px; }
 .aim { display: none; position: absolute; left: 50%; top: 50%; width: min(60vw, 32vh); aspect-ratio: 1; translate: -50% -50%; border: 3px dashed rgba(255, 255, 255, .85); border-radius: 24px; pointer-events: none; }
 body[data-tab="wound"] .aim { display: block; } body[data-tab="wound"] .tag { display: none; }
 body[data-tab="records"] .stage, body[data-tab="settings"] .stage, body.editing[data-tab="wound"] .stage { display: none; }

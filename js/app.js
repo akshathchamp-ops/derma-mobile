@@ -33,28 +33,34 @@ const video = $("video"), over = $("over"), cam = { on: false, stream: null, loc
 function message(t, s, btn) { $("msg").hidden = false; $("msg-t").textContent = t; $("msg-s").textContent = s; $("start").hidden = !btn; if (btn) $("start").textContent = btn; }
 const idle = (t) => t === "wound" ? message("Photograph the wound", "Or choose a photo you already have, below.", "Start camera")
   : message("Watch the patient with this phone", "Prop the phone up so it sees the whole bed. The video stays on this phone.", "Start camera");
+let tries = 0;
+const flipName = () => { $("flip-t").textContent = set.front ? "Front camera" : "Back camera"; }; flipName();
 async function startCamera() {
+  const n = ++tries;                                     // only the newest tap counts
   if (!navigator.mediaDevices?.getUserMedia) return message("The camera can't be used here", "Open Derma with its https:// address in Safari or Chrome.", null);
   message("Starting the camera", "If the phone asks, tap Allow.", null);
   stopCamera();
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: set.front ? "user" : "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (n !== tries) return s.getTracks().forEach((t) => t.stop());
     cam.stream = s; video.srcObject = s; await video.play();
+    if (n !== tries) return;
     s.getVideoTracks()[0].onended = () => { if (cam.stream === s) { stopCamera(); message("The camera stopped", "Another app may be using it.", "Start again"); } };
   } catch (e) {
+    if (n !== tries) return;
     return message("No camera", e.name === "NotAllowedError" ? "Allow the camera for this page, then try again. In the Claude app it can't be used: open this page in Safari or Chrome. Choosing a photo works everywhere." : "The camera could not be opened. Close other apps that use it.", "Try again");
   }
-  cam.on = true; $("stage").classList.toggle("front", set.front); $("flip").hidden = false; $("msg").hidden = true;
+  cam.on = true; $("stage").classList.toggle("front", set.front); $("msg").hidden = true;
   awake(); loadWatch();
 }
-function stopCamera() { cam.on = false; cam.stream?.getTracks().forEach((t) => t.stop()); cam.stream = null; $("flip").hidden = true; }
+function stopCamera() { cam.on = false; cam.stream?.getTracks().forEach((t) => t.stop()); cam.stream = null; }
 async function awake() { try { cam.lock = await navigator.wakeLock?.request("screen"); } catch { /* low battery, older phone */ } }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !cam.on) return;
   awake(); if (cam.stream?.getVideoTracks()[0]?.readyState !== "live") startCamera(); else video.play().catch(() => {});
 });
 $("start").onclick = startCamera;
-$("flip").onclick = () => { set.front = !set.front; saveSet(); startCamera(); };
+$("flip").onclick = () => { set.front = !set.front; saveSet(); flipName(); body = null; animals = []; if (cam.on || $("start").hidden) startCamera(); };
 
 /* ---------- models ---------- */
 const ai = { state: "off", pose: null, hands: null, things: null, detail: "" };

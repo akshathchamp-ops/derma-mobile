@@ -19,6 +19,7 @@ First time only, the website has to be switched on: in this repository open **Se
 - **Wound:** take a photo and circle the wound with a finger. Derma finds the edge, says whether it looks like a bedsore and which stage, and shows the colours inside it. Put a bank card next to the wound to measure the size.
 - **Records:** saved checks on the phone, and whether the wound is getting smaller.
 - **Animals:** finds dogs, cats, horses and more, and shows the joints of the biggest one. Paws never count as hands.
+- **Front or back camera:** tap the camera button on the video to switch.
 - Dark mode, and it works without internet after **Settings > Save for offline**.
 
 ## Good to know
