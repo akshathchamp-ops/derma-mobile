@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Derma Mobile</title>
+<meta name="description" content="Derma on your phone: watch lying positions, turn on time, check wounds. Everything stays on the phone.">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Derma">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script>const t = localStorage.getItem("theme"); if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-tab="watch">
+<header>
+  <b>Derma</b><span class="pill" id="pill"><i></i><span>Camera off</span></span>
+  <button class="icon" id="theme" aria-label="Dark mode"><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg></button>
+</header>
+
+<main>
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="over"></canvas>
+    <div class="aim" aria-hidden="true"></div>
+    <div class="msg" id="msg"><b id="msg-t">Watch the patient with this phone</b><span id="msg-s">Prop the phone up so it sees the whole bed. The video stays on this phone.</span><button class="btn primary big" id="start">Start camera</button></div>
+    <div class="tag" id="tag" hidden></div>
+    <button class="icon flip" id="flip" aria-label="Switch camera" hidden><svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 0 1 15-2.5M20 15a8.5 8.5 0 0 1-15 2.5M19.5 3v4h-4M4.5 21v-4h4"/></svg></button>
+  </div>
+
+  <div class="panels">
+    <section class="t-watch">
+      <div class="card">
+        <h2 id="pos">Nobody in view</h2><div class="sub" id="pos-sub">Start the camera to begin</div>
+        <div class="turn"><span>Next turn in</span><b id="turn">--</b></div>
+        <div class="bar" id="turn-bar"><i></i></div>
+        <div class="sub" id="next"></div>
+        <button class="btn wide" id="turned">Patient was turned</button>
+      </div>
+      <div class="card" id="alerts-card"><h3>Alerts</h3><div id="alerts"></div></div>
+      <div class="card" id="animal-card" hidden><h3>Animal</h3><h2 id="animal"></h2><div class="sub" id="animal-sub"></div></div>
+    </section>
+
+    <section class="t-wound">
+      <div id="w-take">
+        <button class="btn primary huge" id="shoot">Take a photo of the wound</button>
+        <label class="btn wide">Choose a photo<input type="file" id="pick" accept="image/*" hidden></label>
+        <div class="card"><h3>For a good photo</h3><ul><li>Bright, even light. No flash</li><li>About 30 cm away, straight above the wound</li><li>Put a bank card next to it to measure the size</li></ul></div>
+      </div>
+      <div id="w-edit" hidden>
+        <div class="hint" id="w-hint">Draw a circle around the wound with your finger</div>
+        <div class="photo"><canvas id="photo"></canvas></div>
+        <div class="row" id="w-tools" hidden><button class="btn" id="redo">Draw again</button><button class="btn" id="own" hidden>Use my line</button><button class="btn" id="scale">Measure size</button></div>
+        <div id="result"></div>
+        <div class="card" id="save-card" hidden>
+          <label>Where is it?<select id="site"></select></label>
+          <label>Fluid coming out<select id="fluid"><option value="none">None</option><option value="light">A little</option><option value="moderate">Some</option><option value="heavy">A lot</option></select></label>
+          <button class="btn primary big wide" id="save">Save this check</button>
+        </div>
+        <button class="btn wide" id="again">New photo</button>
+      </div>
+      <p class="fine">Derma helps you look. It is not a doctor. Show any open wound to a nurse or doctor.</p>
+    </section>
+
+    <section class="t-records"><div id="records"></div></section>
+
+    <section class="t-settings">
+      <div class="card">
+        <label>Turn the patient every<select id="s-turn"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option></select></label>
+        <label>Number to call<input type="tel" id="s-phone" placeholder="Nurse or family" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="s-wave">Wave at the camera to call the nurse (both hands to stop)</label>
+        <label class="check"><input type="checkbox" id="s-lines">Show the skeleton on the video</label>
+      </div>
+      <div class="card"><h3>Use without internet</h3><div class="sub">Saves the whole app on this phone, about 90 MB. Best on Wi-Fi.</div><button class="btn wide" id="offline">Save for offline</button></div>
+      <div class="card"><h3>Good to know</h3><ul>
+        <li>Everything runs on this phone. Photos and video are never sent anywhere.</li>
+        <li>Keep Derma open and the phone plugged in. It stops watching when you lock the phone or open another app.</li>
+        <li>The alarm sounds on this phone, at the volume the phone is set to. It does not message anyone by itself.</li>
+        <li>The pressure mat needs Derma on a computer.</li></ul></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <button class="nurse" id="nurse"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 16a.7.7 0 0 0 .6 1h14.2a.7.7 0 0 0 .6-1L18 12.6V9a6 6 0 0 0-6-6Zm-2.2 15.5a2.3 2.3 0 0 0 4.4 0"/></svg>Call nurse<i id="wave"></i></button>
+  <nav id="tabs">
+    <button data-t="watch"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>Watch</button>
+    <button data-t="wound"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Wound</button>
+    <button data-t="records"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 9l4 4 3-2 5 5"/></svg>Records</button>
+    <button data-t="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+  </nav>
+</footer>
+
+<div class="alarm" id="alarm" hidden role="alertdialog" aria-label="Bedsore pain alert">
+  <div><div class="bang">!</div><h1>Bedsore pain alert</h1><p>Nurse needed</p>
+    <button id="stop">Stop alarm</button><a id="tel" hidden></a><p class="how">or wave <b>both hands</b> at the camera</p><div class="wave2"><i id="wave2"></i></div></div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
