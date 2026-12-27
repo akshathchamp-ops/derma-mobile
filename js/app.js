@@ -51,7 +51,7 @@ async function startCamera() {
     s.getVideoTracks()[0].onended = () => { if (cam.stream === s) { stopCamera(); message("The camera stopped", "Another app may be using it.", "Start again"); } };
   } catch (e) {
     if (n !== tries) return;
-    return message("No camera", e.name === "NotAllowedError" ? "Allow the camera for this page, then try again. In the Claude app it can't be used: open this page in Safari or Chrome. Choosing a photo works everywhere." : "The camera could not be opened. Close other apps that use it.", "Try again");
+    return message("No camera", e.name === "NotAllowedError" ? "Allow the camera for this page, then try again. Choosing a photo works everywhere." : "The camera could not be opened. Close other apps that use it.", "Try again");
   }
   cam.on = true; $("stage").classList.toggle("front", set.front); $("msg").hidden = true;
   awake(); loadWatch(); if (set.voice && V.voice.state === "off") voiceOn(true);
