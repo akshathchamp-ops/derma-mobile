@@ -13,6 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<script>
+// a computer gets the full screens of Derma for the Mac (desktop/). ?phone keeps this version
+if (matchMedia("(hover: hover) and (pointer: fine)").matches && innerWidth >= 900 && !new URLSearchParams(location.search).has("phone")) location.replace("desktop/");
+</script>
 <script>let t = null; try { t = localStorage.getItem("theme"); } catch {} if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");</script>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -89,6 +93,7 @@
       <div class="card" id="offline-card"><h3>Use without internet</h3><div class="sub">Saves the whole app on this phone, about 160 MB. Best on Wi-Fi.</div><button class="btn wide" id="offline">Save for offline</button></div>
       <div class="card"><h3>Good to know</h3><ul>
         <li>Everything runs on this phone. Photos, video and sound are never sent anywhere.</li>
+        <li>On a computer? <a href="desktop/">Open the computer version</a> with the big screens.</li>
         <li>Keep Derma open and the phone plugged in. It stops watching when you lock the phone or open another app.</li>
         <li>The alarm sounds on this phone, at the volume the phone is set to. It does not message anyone by itself.</li>
         <li>The pressure mat needs Derma on a computer.</li></ul></div>

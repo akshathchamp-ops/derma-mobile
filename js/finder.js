@@ -17,3 +17,8 @@ export function decode(det, proto, n, sure = SURE) {
     const p = contour(m, W, H); return p && p.length > 2 ? { score, box, poly: p.map(([x, y]) => [(x + 0.5) / W, (y + 0.5) / H]) } : null;
   }).filter(Boolean);
 }
+/** Wounds seen in the picture and again in its mirror image: a real one is there both times. */
+export const both = (one, two) => one.flatMap((f) => {
+  const g = two.find((t) => { const b = [1 - t.box[2], t.box[1], 1 - t.box[0], t.box[3]], w = Math.min(b[2], f.box[2]) - Math.max(b[0], f.box[0]), h = Math.min(b[3], f.box[3]) - Math.max(b[1], f.box[1]); return w > 0 && h > 0 && w * h > 0.4 * (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]); });
+  return g ? [{ poly: f.poly, box: f.box, score: Math.min(f.score, g.score) }] : [];
+});

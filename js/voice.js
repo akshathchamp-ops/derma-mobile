@@ -12,13 +12,13 @@ export async function start(onWord) {
     if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
     const m = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     if (n !== turn) return m.getTracks().forEach((t) => t.stop());
-    mic = m;
+    mic = m; voice.device = m.getAudioTracks()[0]?.label || "";
   } catch (e) { if (n === turn) { voice.state = "denied"; if (navigator.audioSession) navigator.audioSession.type = "playback"; } return; }
   try {
     if (!window.Vosk) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = file("vendor/vosk/vosk.js"); s.onload = ok; s.onerror = () => no(new Error("voice did not load")); document.head.append(s); });
     model ||= await window.Vosk.createModel(file("models/voice-en.tar.gz"), -1);
     if (n !== turn) return;
-    ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
+    ctx = new (window.AudioContext || window.webkitAudioContext)(); voice.waiting = ctx.state !== "running"; await ctx.resume(); voice.waiting = false; if (n !== turn) return;
     rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify([...Object.keys(WORDS), "[unk]"])); rec.setWords(true);
     const last = {}, mine = rec;
     rec.on("result", ({ result }) => { for (const w of wordsIn(result)) { const t = Date.now(); if (mine === rec && t - (last[w] || 0) > 2000) { last[w] = t; onWord(w); } } });
@@ -32,3 +32,5 @@ export function stop() {
   turn++; voice.state = "off"; voice.level = 0; mic?.getTracks().forEach((t) => t.stop()); mic = null; try { rec?.remove(); } catch { /* already gone */ } rec = null; ctx?.close().catch(() => {}); ctx = null;
   if (navigator.audioSession) navigator.audioSession.type = "playback";
 }
+/** After a click: browsers only then let the page hear and make sound. */
+export const nudge = () => { if (ctx?.state === "suspended") ctx.resume().catch(() => {}); };
