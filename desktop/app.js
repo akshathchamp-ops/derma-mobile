@@ -96,8 +96,8 @@ if (dark) setTheme(true);                         // the button says "Light mode
 const GUIDE = WOUND ? {
   title: "How Open Wound Detection works",
   steps: [["Point the camera at the wound", "Good light, about 30 cm away. Only a camera is needed."],
-    ["Press Check wound", "It outlines the wound and tells you what kind it is, how big, and the stage of a bedsore."],
-    ["Check again every day", "It keeps each check and shows whether the wound is getting smaller."]],
+    ["That's all", "It looks all the time. When it sees a wound it outlines it and tells you what kind it is, how big, and the stage of a bedsore."],
+    ["Show it again every day", "It keeps the measurements and shows whether the wound is getting smaller."]],
   extra: "No mouse? Point one finger at the camera and hold it on a button. Nothing is sent anywhere. Derma helps you look; it is not a doctor.",
 } : {
   title: "How Derma works",
@@ -156,8 +156,6 @@ function iou(a, b) {
 
 /* ---------- actions ---------- */
 function act(action, extra = {}) { engine.action({ action, ...extra }); }
-$("btn-scan").onclick = () => act("scan");
-$("btn-scan-big").onclick = () => act("scan");
 $("btn-turn").onclick = () => act("turn");
 $("btn-pause").onclick = () => act("pause", { value: !(S && S.camera && S.camera.paused) });
 $("btn-present").onclick = () => togglePresent();
@@ -204,7 +202,6 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "escape") { closeMenu(); setDrawer(false); setGuide(false); return; }
   if (k === "?") { setGuide($("guide").hidden); return; }
-  if (k === "s") act("scan");
   else if (k === "n") callNurse("key");
   else if (k === "d") setTheme(!dark);
   else if (k === "o") setDrawer($("drawer").hidden);
@@ -813,12 +810,10 @@ function adaptMarkers() {
 /* ---------- panels ---------- */
 function woundPill() {
   const sc = S.scan || {}, w = S.wound, c = S.classifier || {};
-  if (sc.state === "scanning") return ["warn", "Checking the wound..."];
   if (w) return [w.open ? "bad" : "warn", `${w.open ? "Open wound" : "Wound"}: ${w.label}`];
-  if (sc.state === "none") return ["ok", "No wound found"];
-  if (sc.state === "error") return ["bad", "Check failed"];
+  if (sc.state === "error") return ["bad", "Wound watching failed"];
   if (likelyWound(c)) return ["warn", "Possible wound in view"];
-  return ["", "Point the camera at the wound"];
+  return sc.state === "watching" ? ["ok", "Watching for wounds"] : ["", "Point the camera at the wound"];
 }
 function likelyWound(c) {            // the live bedsore classifier says yes (same rule as is_negative_label)
   if (!c || c.state !== "ready" || !c.label || c.conf < 0.6) return false;
@@ -896,16 +891,11 @@ function renderTop() {
     loading: ["busy", "Animal model loading"], unavailable: ["bad", "Animal model unavailable"], off: ["", "Animal model off"] }[an.state] || ["", "Animal model"];
   chip($("chip-animal"), anc[0], anc[1], an.detail || anc[1]);
   const scan = S.scan || {};
-  const scn = { scanning: ["busy", `Scanning ${num(scan.elapsed, 0)} s`], error: ["bad", "Scan failed"], found: ["live", `Found ${scan.detail}`],
-    none: ["warn", "Nothing found"], idle: ["", "Wound check idle"] }[scan.state] || ["", "Wound check idle"];
+  const scn = { error: ["bad", "Wound watching failed"], found: ["live", `Wound: ${scan.detail}`], watching: ["live", "Watching for wounds"] }[scan.state] || ["busy", "Wound models loading"];
   chip($("chip-scan"), scn[0], scn[1], scan.detail || scn[1]);
-  const scanning = scan.state === "scanning";
-  $("btn-scan").disabled = $("btn-scan-big").disabled = scanning || c.state === "off";
-  $("btn-scan-big").classList.toggle("busy", scanning);
-  setText($("btn-scan-big").querySelector("b"), scanning ? `Checking ${num(scan.elapsed, 0)} s` : S.wound ? "Check again" : "Check wound");
-  setText($("scan-sub"), scanning ? "Hold the camera still" : c.state === "off" ? "The wound models could not start"
-    : "Point the camera at the wound, hold still, press here");
-  vp.classList.toggle("scanning", scanning);
+  $("watch-big").classList.toggle("busy", scan.state !== "error");
+  setText($("watch-big").querySelector("b"), S.wound ? "Following the wound" : scan.state === "watching" ? "Watching for wounds" : scan.state === "error" ? "Not watching" : "Getting ready");
+  setText($("scan-sub"), S.wound ? "Measuring it all the time" : scan.state === "error" ? "The wound models could not start" : "Nothing to press. Just point the camera");
   if (S.frame) setText($("frame-meta"), `${S.frame.w}×${S.frame.h} · frame ${S.frame.n}`);
 }
 
@@ -913,7 +903,7 @@ function renderViewport() {
   const cam = S.camera || {};
   const msg = $("vp-msg");
   const someone = S.landmarks || (S.outline && S.outline.length > 2) || (S.people || []).some((p) => !p.reflection)
-    || ((S.animals || {}).items || []).length || S.hand_pts || S.wound || (S.scan || {}).state === "scanning";       // a close look at a wound needs no person
+    || ((S.animals || {}).items || []).length || S.hand_pts || S.wound;       // a close look at a wound needs no person
   let html = "";
   if (cam.state === "error") html = `<b>Camera unavailable</b><span>${esc(cam.detail)}</span><button class="btn small" data-act="retry">Try again</button>`;
   else if (cam.state === "starting") html = `<b>${START_TEXT}</b><span>Loading the AI models. The first time they are downloaded (about 200 MB in all), after that they are kept on this computer. If the browser asks for the camera, press Allow.</span>`;
@@ -924,13 +914,12 @@ function renderViewport() {
   const p = S.posture;
   $("vp-tag").hidden = WOUND || !p || p.label === "unknown";
   if (p) setText($("vp-posture"), pname(p.label));
-  // before the first click the browser keeps the page silent; camera-only edition: what the live classifier sees, before anyone presses Check wound
-  const hint = $("vp-hint"), c = S.classifier || {}, sc = S.scan || {};
+  // before the first click the browser keeps the page silent; camera-only edition: what the live classifier sees before there is an outline
+  const hint = $("vp-hint"), c = S.classifier || {};
   let h = null;
   if (!soundOk() && cam.state !== "error" && $("guide").hidden) h = ["warn", "Click anywhere once so the alarm can make sound"];
   else if (WOUND && cam.state === "live") {
-    if (sc.state === "scanning") h = ["", `Checking the wound... ${num(sc.elapsed, 0)} s. Hold still.`];
-    else if (!S.wound && likelyWound(c)) h = ["warn", `Looks like a wound (${Math.round(c.conf * 100)}% sure). Press Check wound to outline it.`];
+    if (!S.wound && likelyWound(c)) h = ["warn", `Looks like a wound (${Math.round(c.conf * 100)}% sure). Hold the camera still.`];
     else if (!S.wound && c.state === "loading") h = ["", "Wound model loading..."];
   }
   hint.hidden = !h;
@@ -1038,17 +1027,8 @@ function spark(hist) {
 
 function renderWound() {
   const sc = S.scan || {}, w = S.wound, c = S.classifier || {};
-  $("wound-panel").hidden = !w && !["scanning", "error", "none"].includes(sc.state);
   let top = "";
-  if (sc.state === "scanning") {
-    top = `<div class="stack"><div class="row between"><b style="font-weight:500">Checking the wound</b><span class="mono muted">${num(sc.elapsed, 1)} s</span></div>
-      <div class="loading-bar"><i></i></div><div class="faint">${$("l-gemma").checked ? "Usually 5-20 s with Gemma." : "Usually a few seconds."} Keep the camera still.</div></div>`;
-  } else if (sc.state === "error") {
-    top = `<div class="error-box"><b style="font-weight:500">Check failed.</b> ${esc(sc.detail)}</div>
-      <div class="row" style="margin-top:8px"><button class="btn small" data-act="scan">Try again</button></div>`;
-  } else if (sc.state === "none" && !w) {
-    top = `<div class="empty"><b>No wound found in the last check</b>${sc.detail === "bedsore" ? "The bedsore model sees signs of one, but there is no clear edge to outline. " : ""}Move the camera closer and make sure the wound is in focus and well lit.</div>`;
-  }
+  if (sc.state === "error") top = `<div class="error-box"><b style="font-weight:500">Not watching for wounds.</b> ${esc(sc.detail)}</div>`;
   let body = "";
   if (w) {
     const a = w.assessment || {}, t = w.tissue || a.tissue || {}, tr = w.trend || {};
@@ -1060,11 +1040,11 @@ function renderWound() {
     kv.push(["Exudate", w.exudate || "not measured"], ["Redness index", `${num(a.erythema_index)}${a.periwound_erythema ? "  raised" : ""}`], ["Confidence", num(w.confidence, 2)]);
     const tissue = TISSUE.map(([k, col]) => `<i style="width:${((t[k] || 0) * 100).toFixed(1)}%;background:${col}" title="${k} ${Math.round((t[k] || 0) * 100)}%"></i>`).join("");
     const legend = TISSUE.filter(([k]) => (t[k] || 0) >= 0.01).map(([k, col]) => `<span style="--c:${col}">${k} ${Math.round(t[k] * 100)}%</span>`).join("");
-    let trend = `<span class="faint">One scan so far. A trend needs two scans a day or more apart.</span>`;
+    let trend = `<span class="faint">Measured once so far. The trend needs a second day.</span>`;
     if (tr.status && tr.status !== "insufficient data") {
       const tc = tr.status === "improving" ? "ok" : tr.status === "deteriorating" ? "bad" : "warn";
       trend = `<div class="row between"><span><span class="tag ${tc}">${esc(tr.status)}</span> <span class="mono">${tr.area_change_pct_per_week > 0 ? "+" : ""}${num(tr.area_change_pct_per_week)} %/wk</span>
-        <span class="faint">· ${tr.n} scans</span></span>${spark(w.history)}</div>`;
+        <span class="faint">· ${tr.n} checks</span></span>${spark(w.history)}</div>`;
     }
     body = `
       <div class="big">${esc(w.label)}</div>
@@ -1077,10 +1057,10 @@ function renderWound() {
       <div class="divider"></div>
       <div class="muted" style="margin-bottom:6px">Healing trend</div>${trend}
       <div class="divider"></div>
-      <div class="row"><button class="btn small" data-act="scan">Check again</button><button class="btn small ghost" data-act="clear_wound">Clear outline</button></div>`;
+      <div class="row"><button class="btn small ghost" data-act="not_wound" title="Ignore this spot for 30 minutes">This is not a wound</button></div>`;
   } else if (!top) {
-    body = WOUND ? `<div class="empty"><b>No wound checked yet</b>Point the camera at the wound, hold still, then press Check wound. It finds bedsores, cuts, burns, ulcers, scrapes and surgical wounds.</div>`
-      : `<div class="empty"><b>No wound outlined</b>Aim the camera at the wound, hold still, then press Check wound.</div>`;
+    const on = sc.state === "watching";
+    body = `<div class="watching"><i class="dot${on ? " on" : ""}"></i><b>${on ? "Watching all the time" : "Getting ready"}</b></div><div class="faint">${on ? "No wound in view right now. " : "The wound models are loading. "}${WOUND ? "Point the camera at the wound, about 30 cm away. It finds bedsores, cuts, burns, ulcers, scrapes and surgical wounds." : "A wound close enough to see gets outlined by itself."}</div>`;
   }
   const clsLine = c.state === "unavailable"
     ? `<div class="divider"></div><div class="faint" style="word-break:break-word">Bedsore classifier unavailable: ${esc(c.detail)}</div>`

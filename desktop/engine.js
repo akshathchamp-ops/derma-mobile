@@ -30,7 +30,7 @@ let video = null, tell = null, frame = { w: 16, h: 9, n: 0, time: 0 };
 let body = null, posture = R.UNKNOWN, reading = { label: R.UNKNOWN, confidence: 0, features: {} }, geom = {}, outline = null, twist = null, bodyAt = 0;
 let people = [], animals = [], peopleAt = 0, animalsAt = 0;
 let pointer = null, pointerAt = 0, palms = null, handPts = null, handsAt = 0, handsOn = true, far = 0;
-let wound = null, fresh = null, scan = { state: "idle", detail: "", started: null }, classifier = { state: "loading", label: "", conf: 0, detail: "" };
+let wound = null, fresh = null, scan = { state: "loading", detail: "" }, classifier = { state: "loading", label: "", conf: 0, detail: "" };
 const alarm = { active: false, since: 0, source: "" }, heard = { word: "", at: 0 }, alerts = new Map();
 const camera = { state: "starting", detail: "", source: "Camera", id: null, items: [], busy: false, stream: null, paused: false, fps: 0, ai: 0 };
 
@@ -102,7 +102,7 @@ async function eyePicture() {
 async function watchRoom() {
   for (;;) {
     await new Promise((ok) => setTimeout(ok, animals.length ? 30 : 250));
-    if (net.state !== "ready" || !camera.live || scan.state === "scanning") continue;
+    if (net.state !== "ready" || !camera.live) continue;
     try {
       const t0 = time(), { people: p, animals: a } = await net.call("see", { img: await grab(1280), joints: jointsOn }), now = time(), mirror = (o) => guard.isReflection(o.poly || [[o.box[0], o.box[1]], [o.box[2], o.box[1]], [o.box[2], o.box[3]], [o.box[0], o.box[3]]], now);
       lookTook = now - t0; people = p.map((q) => ({ ...q, reflection: mirror(q) })); peopleAt = now;
@@ -112,15 +112,6 @@ async function watchRoom() {
   }
 }
 let lookTook = 0, jointsOn = true, held = [], animalLogged = null;
-async function watchWounds() {
-  for (;;) {
-    await new Promise((ok) => setTimeout(ok, edition === "wound" ? 200 : 1000));
-    if (net.state === "unavailable") { classifier = { state: "unavailable", label: "", conf: 0, detail: net.detail }; return; }
-    if (net.state !== "ready" || !camera.live || scan.state === "scanning") continue;
-    try { const s = await net.call("look", { img: await grab(1280) }); classifier = { state: "ready", label: s >= 0.5 ? "pressure sore" : "not pressure sore", conf: Math.max(s, 1 - s), detail: "" }; } catch (e) { console.error(e); classifier = { state: "unavailable", label: "", conf: 0, detail: e.message }; return; }
-  }
-}
-
 /* ---------- what came back ---------- */
 function sawBody({ landmarks: lm, outline: o }) {
   const now = time(), aspect = frame.w / frame.h; bodies++; const dt = Math.max(1e-3, now - aiAt); if (aiAt) camera.ai = camera.ai && dt < 2 ? 0.9 * camera.ai + 0.1 / dt : 1 / dt; aiAt = now;
@@ -147,7 +138,7 @@ function sawHands({ hands: list, far: n }) {
 }
 function sawScreen(r) {
   if (r.screen) guard.found(r.screen, time());
-  if (r.poly && wound && !fresh) { wound.poly = r.poly; if (r.assessment) { wound.assessment = r.assessment; if (wound.isNew) { wound.isNew = false; keepCheck(); } } wound.site = siteOf(wound.poly); }
+  if (r.poly && wound && !fresh) { wound.poly = r.poly; if (r.assessment) { wound.assessment = r.assessment; place(wound); if (wound.hits >= 4 && time() - wound.kept > 6 * 3600) keepCheck(); } }
 }
 const siteOf = (poly) => { const c = poly.reduce((s, p) => [s[0] + p[0] / poly.length / frame.w, s[1] + p[1] / poly.length / frame.h], [0, 0]); return R.nearestZone(c, body, posture); };
 function sawAnimals(now) {
@@ -155,29 +146,59 @@ function sawAnimals(now) {
   if (s) note("animal", `${R.cap(s)} detected${zoo.main?.species === s ? `, confidence ${zoo.main.confidence.toFixed(2)}` : ""}`); else note("animal", `${R.cap(animalLogged)} out of view`); animalLogged = s;
 }
 
-/* ---------- check wound ---------- */
-const ROMAN = ["", "I", "II", "III", "IV"];
-async function check() {
-  if (scan.state === "scanning") return;
-  if (!camera.live) return;
-  note("scan", "Wound scan requested"); scan = { state: "scanning", detail: "", started: time() }; push();
-  try {
-    if (net.state !== "ready" && net.state !== "loading") throw new Error(`The wound models could not run in this browser. ${net.detail}`);
-    while (net.state === "loading" || loadingWounds) await new Promise((ok) => setTimeout(ok, 200)); if (woundFault) throw new Error(woundFault);
-    const img = await grab(1280); let f = null, by = "";
-    if (set.gemma) try { f = await gemma.check(img); by = "Gemma"; } catch (e) { note("scan", `Gemma could not answer (${e.message}). Used the built-in models`); }
-    if (!by) { const r = await net.call("check", { img: await createImageBitmap(img) }), sore = r.sore >= 0.5, sure = sore && r.stageConf >= 0.5; f = r.poly ? { poly: r.poly, type: sore ? "pressure injury" : "other open wound", stage: sure ? `Stage ${ROMAN[r.stage]}` : "n/a", open: !(sure && r.stage === 1), exudate: null, confidence: sure ? r.stageConf : sore ? r.sore : r.score } : { hint: r.sore >= 0.6 }; }
-    if (!f?.poly) { img.close(); wound = null; scan = { state: "none", detail: f?.hint ? "bedsore" : "", started: null }; note("scan", "No wound found in the frame"); return push(); }
-    f.label = R.STAGES.includes(f.stage) ? f.stage : f.type; wound = { ...f, isNew: true, assessment: null, trend: null, site: siteOf(f.poly) }; fresh?.close(); fresh = img; scan = { state: "found", detail: f.label, started: null };
-    if (eyes.state !== "ready") { wound.isNew = false; note("scan", `${f.label} (${f.type}). Measuring does not work in this browser`); }
-  } catch (e) { console.error(e); scan = { state: "error", detail: e.message, started: null }; }
-  push();
+/* ---------- wounds: looked for all the time, nobody has to press anything ---------- */
+const ROMAN = ["", "I", "II", "III", "IV"], rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const edges = (poly) => { const x = poly.map((p) => p[0]), y = poly.map((p) => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+const overlap = (a, b) => R.boxIou(edges(a), edges(b));
+let hunt = { n: 0, poly: null }, misses = 0, ignored = [];
+async function watchWounds() {
+  let took = 0, faults = 0;
+  for (;;) {
+    await rest(wound ? 2000 : hunt.n ? 100 : Math.max(edition === "wound" ? 150 : 600, 1500 * took));      // a slow computer gets a pause as well
+    if (net.state === "unavailable" || woundFault) { classifier = { state: "unavailable", label: "", conf: 0, detail: net.detail || woundFault }; scan = { state: "error", detail: `The wound models could not run in this browser. ${classifier.detail}` }; return push(); }
+    if (net.state !== "ready" || loadingWounds || !camera.live || camera.paused || video.readyState < 2) continue;
+    try { const t0 = time(), stream = camera.stream, img = await grab(1280), r = await net.call("check", { img: await createImageBitmap(img) }); took = time() - t0; if (stream === camera.stream) judge(r, img); else img.close(); faults = 0; }
+    catch (e) { console.error(e); if (++faults >= 5) { scan = { state: "error", detail: e.message }; push(); await rest(5000); } }
+  }
 }
-/** The first measurement of a new check: into the history (numbers only, no pictures). */
+/** One look at the picture. A new wound counts after three looks in a row at the same place; one that is gone for three looks is let go. */
+function judge(r, img) {
+  const now = time(); classifier = { state: "ready", label: r.sore >= 0.5 ? "pressure sore" : "not pressure sore", conf: Math.max(r.sore, 1 - r.sore), detail: "" }; if (!wound) scan = { state: "watching", detail: "" };
+  ignored = ignored.filter((q) => now < q.until);
+  const p = r.poly, ok = p && (r.score >= 0.8 || r.sore >= 0.5) && !ignored.some((q) => overlap(q.poly, p) > 0.3) && !guard.isReflection(p.map(([x, y]) => [x / frame.w, y / frame.h]), now);
+  if (wound && ok && overlap(p, wound.poly) > 0.25) {
+    misses = 0; hunt.n = 0; wound.hits++; vote(wound, r);
+    if (overlap(p, wound.poly) < 0.6) { wound.poly = p; fresh?.close(); fresh = img; img = null; }                  // the camera moved too fast to follow: start again from here
+  } else {
+    if (ok) hunt = { n: hunt.n && overlap(p, hunt.poly) > 0.3 ? hunt.n + 1 : 1, poly: p }; else hunt.n = Math.max(0, hunt.n - 1);
+    if (wound && ++misses >= 3) { if (wound.kept) note("scan", `${wound.label} out of view`); dropWound(); }
+    if (!wound && hunt.n >= 3) {
+      wound = { poly: p, exudate: null, hits: 3, kept: 0, sore: 0, looks: 0, stages: [0, 0, 0, 0, 0], assessment: null, trend: null, site: null, sites: [] }; place(wound); vote(wound, r);
+      misses = hunt.n = 0; fresh?.close(); fresh = img; img = null; if (eyes.state === "unavailable") { wound.kept = now; note("scan", `${wound.label} (${wound.type}). Measuring does not work in this browser`); }
+    }
+  }
+  img?.close(); push();
+}
+/** What it is: all looks at this wound together, so the label doesn't jump. */
+function vote(w, r) {
+  w.looks++; w.sore += r.sore; if (r.stage) w.stages[r.stage] += r.stageConf; if (w.by) return;
+  const sore = w.sore / w.looks, k = w.stages.indexOf(Math.max(...w.stages)), conf = w.stages[k] / w.looks, sure = sore >= 0.5 && conf >= 0.5;
+  Object.assign(w, { type: sore >= 0.5 ? "pressure injury" : "other open wound", stage: sure ? `Stage ${ROMAN[k]}` : "n/a", open: !(sure && k === 1), confidence: sure ? conf : sore >= 0.5 ? sore : r.score }); w.label = sure ? w.stage : w.type; scan = { state: "found", detail: w.label };
+}
+/** Where on the body: the spot most of the last 20 looks agree on, so it doesn't jump either. */
+function place(w) {
+  w.sites.push(siteOf(w.poly)); if (w.sites.length > 20) w.sites.shift(); const n = new Map(); for (const q of w.sites) n.set(q, (n.get(q) || 0) + 1);
+  const [q, k] = [...n].sort((a, b) => b[1] - a[1])[0]; w.site = k > 0.6 * w.sites.length ? q : null;
+}
+function dropWound() { wound = null; misses = 0; fresh?.close(); fresh = null; scan = { state: "watching", detail: "" }; }
+/** A wound that stays in view goes into the history: once, then every 6 hours (numbers only, no pictures). */
 function keepCheck() {
-  const w = wound, a = w.assessment, site = w.site || "unspecified site", rec = { time: time(), label: w.label }; for (const k of ["area_cm2", "length_cm", "width_cm", "area_px", "erythema_index"]) if (k in a) rec[k] = Math.round(a[k] * 1000) / 1000; if (a.push) rec.push = a.push.total;
-  if (w.site) mon.wounds.add(w.site); (history[site] ||= []).push(rec); write("desk-wounds", history); w.trend = R.trend(history[site]); keepTimer();
+  const w = wound, a = w.assessment, now = time(), site = w.site || "unspecified site", old = history[site]?.at(-1), rec = { time: now, label: w.label }; w.kept = now;
+  for (const k of ["area_cm2", "length_cm", "width_cm", "area_px", "erythema_index"]) if (k in a) rec[k] = Math.round(a[k] * 1000) / 1000; if (a.push) rec.push = a.push.total;
+  if (w.site) mon.wounds.add(w.site); if (!(old && now - old.time < 3600 && old.label === rec.label)) (history[site] ||= []).push(rec);        // the same one, back in view: not a new check
+  write("desk-wounds", history); w.trend = R.trend(history[site]); keepTimer();
   note("scan", `${w.label} (${w.type}) at ${site}, confidence ${w.confidence.toFixed(2)}${rec.push ? `, PUSH ${rec.push}` : ""}`);
+  if (set.gemma && !w.by) grab(1280).then((img) => gemma.check(img).finally(() => img.close())).then((f) => { if (!f || wound !== w) return; Object.assign(w, { type: f.type, stage: f.stage, open: f.open, exudate: f.exudate, confidence: f.confidence, by: "Gemma", label: R.STAGES.includes(f.stage) ? f.stage : f.type }); note("scan", `Gemma: ${w.label} (${w.type})`); push(); }).catch((e) => note("scan", `Gemma could not answer (${e.message})`));
 }
 
 /* ---------- nurse, microphone ---------- */
@@ -197,9 +218,9 @@ let warnings = [], checks = [], savedAt = 0;
 const keepTimer = () => { if (edition !== "wound") write("desk-timer", mon.save()); };
 function step(now) {
   mon.update(posture, now); for (const e of mon.events.splice(0)) note("posture", `${e.from} to ${e.to} after ${e.held_min} min (${e.source})`);
-  warnings = [...R.postureWarnings(posture, geom, mon, still, now), ...R.animalWarnings(zoo.species, zoo.still(now))]; checks = R.checkPosition(posture, geom, twist);
+  warnings = [...R.postureWarnings(posture, geom, mon, still, now), ...R.animalWarnings(zoo.species, zoo.still(now)), ...(wound?.kept ? [`Wound in view${wound.site ? ` at ${wound.site}` : ""}: ${wound.label}`] : [])]; checks = R.checkPosition(posture, geom, twist);
   if (edition !== "wound") {                                                                        // each alert once, then every 10 minutes while it lasts
-    const on = new Map(warnings.map((w) => [w.replace(/[\d.~]+/g, "#"), w])); for (const [k, w] of on) if (!(now - alerts.get(k) < 600)) { note("alert", w); alerts.set(k, now); } for (const k of alerts.keys()) if (!on.has(k)) alerts.delete(k);
+    const on = new Map(warnings.map((w) => [w.startsWith("Wound in view") ? "wound" : w.replace(/[\d.~]+/g, "#"), w])); for (const [k, w] of on) if (!(now - alerts.get(k) < 600)) { note("alert", w); alerts.set(k, now); } for (const k of alerts.keys()) if (!on.has(k)) alerts.delete(k);
   }
   if (now - savedAt > 5) { savedAt = now; keepTimer(); }
   frame.time = now; push();
@@ -212,7 +233,7 @@ function state() {
     screen: eyes.state === "ready" ? { ...guard.state(now), keep: guard.active(now) ? kept() : null } : { available: false, enabled: false, active: false, quad: null },
     hands: { state: hands.state, detail: hands.detail, enabled: handsOn, far }, pointer: handsOn && now - pointerAt < 0.4 ? pointer : null, palms: now - handsAt < 0.4 ? palms : null, hand_pts: handsOn && now - handsAt < 0.4 && handPts?.length ? handPts : null,
     people: now - peopleAt < 1.5 ? people : [], nurse: { active: alarm.active, source: alarm.active ? alarm.source : "", seconds: alarm.active ? now - alarm.since : 0 }, voice: voiceState(),
-    classifier, scan: { ...scan, elapsed: scan.started ? now - scan.started : null }, settings: { turn_minutes: set.turn, px_per_cm: set.scale, mic: set.mic, gemma: set.gemma },
+    classifier, scan, settings: { turn_minutes: set.turn, px_per_cm: set.scale, mic: set.mic, gemma: set.gemma },
     loading: [pose, hands, eyes, net].some((m) => m.state === "loading") || loadingWounds,
   };
   if (!bodies) return s;
@@ -233,9 +254,9 @@ function push() { const now = performance.now(); if (now - told >= 32) { told = 
 
 /* ---------- the page's buttons ---------- */
 const acts = {
-  scan: check, retry: () => openCamera(), refresh_cameras: listCameras, camera: ({ id }) => { if (id === camera.id && camera.live) return; set.camera = id; save(); body = outline = pointer = null; openCamera(id); },
+  retry: () => openCamera(), refresh_cameras: listCameras, camera: ({ id }) => { if (id === camera.id && camera.live) return; set.camera = id; save(); dropWound(); hunt.n = 0; body = outline = pointer = null; openCamera(id); },
   turn() { mon.commit(posture === R.UNKNOWN ? mon.posture : posture, time(), "manual"); keepTimer(); step(time()); },
-  clear_wound() { wound = fresh = null; scan = { state: "idle", detail: "", started: null }; note("scan", "Wound outline cleared"); },
+  not_wound() { if (!wound) return; ignored.push({ poly: wound.poly, until: time() + 1800 }); note("scan", `${wound.label}: marked as not a wound, ignored here for 30 min`); dropWound(); },
   add_site({ site }) { mon.wounds.add(site); keepTimer(); note("wound_site", `Marked ${site} as an existing wound site`); }, remove_site({ site }) { mon.wounds.delete(site); keepTimer(); note("wound_site", `Removed ${site} from wound sites`); },
   pause({ value }) { camera.paused = value; if (camera.state !== "error") camera.state = value ? "paused" : "live"; if (value) video.pause(); else video.play().catch(() => {}); },
   settings(a) { if (a.turn_minutes) mon.interval = set.turn = Math.max(5, Math.min(480, a.turn_minutes)); if ("px_per_cm" in a) set.scale = a.px_per_cm > 0 ? a.px_per_cm : null; save(); note("settings", `Turn interval ${set.turn.toFixed(0)} min, scale ${set.scale || "not set"} px/cm`); },

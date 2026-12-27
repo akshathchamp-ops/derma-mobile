@@ -35,7 +35,7 @@ Works in Chrome, Edge, Safari and Firefox. Open the link, press **Allow** for th
 - **The same screens as the Mac app:** position, turn timer, pressure spots, alerts, skeleton, zoom, full screen, dark mode, keyboard keys.
 - **All the models:** body, hands, people, animals and their joints, bedsore or not, stage, wound outline, and voice. They use the graphics chip when the browser allows it.
 - **Hands free:** point one finger and hold it on a button, wave to call the nurse, wave both hands to stop, or say "help" and "stop". Paws never count as hands.
-- **Check wound:** outlines the wound, follows it while the camera moves, and measures size, colours, redness and healing.
+- **Wounds, all the time:** nothing to press. It keeps looking, outlines a wound after a few looks at the same place, follows it while the camera moves, measures size, colours, redness and healing, and keeps looking after it is gone. If it is wrong, press **This is not a wound** and it ignores that spot for 30 minutes. A small wound has to be close to the camera, about 30 cm.
 - **Screen guard:** when the camera can see the screen, the screen is hidden from the video and can be touched like a touchscreen.
 - **Open wounds only:** a simpler screen, under **Settings**.
 - **Gemma (optional):** the Mac app can ask Gemma what kind of wound it is. Gemma is too big for a website, so this works only with the Ollama app on the same computer. Settings shows how.
@@ -46,7 +46,7 @@ Not here: the pressure mat. Keep the tab open and visible; browsers slow down hi
 
 - Keep Derma open and the phone plugged in. Phones stop the camera when the screen is locked or another app is opened.
 - The alarm sounds on this phone only. It does not send a message by itself.
-- The wound finder can be wrong. In tests it found all 74 wound photos (it may have practised on some of them), but also flagged 18 of 128 everyday photos, such as pizza. With a whole camera picture, as on a computer, it found 70 of the 74 and flagged 8 of the 128.
+- The wound finder can be wrong. In tests it found all 74 wound photos (it may have practised on some of them), but also flagged 18 of 128 everyday photos, such as pizza. The computer version, which looks by itself, is stricter: it found 67 of the 74 and flagged 6 of the 128.
 - "Help" and "stop" need the microphone and a 40 MB download the first time.
 - The pressure mat needs the version you install.
 - Derma helps you look; it is not a doctor. Show any open wound to a nurse or doctor.

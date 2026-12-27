@@ -26,7 +26,6 @@ if (new URLSearchParams(location.search).has("wound")) document.documentElement.
   <span class="grow"></span>
   <div class="actions">
     <button class="btn big bedside-only" id="btn-turn" title="Press after turning the patient: the turn timer starts again">Patient turned <kbd>T</kbd></button>
-    <button class="btn big" id="btn-scan" title="Find and outline a wound in the picture">Check wound <kbd>S</kbd></button>
     <button class="btn big" id="btn-present" title="The whole app on the whole screen">Full screen <kbd>P</kbd></button>
     <button class="btn big" id="btn-settings" title="Camera, display options, patient settings, details">Settings <kbd>O</kbd></button>
     <button class="btn big round" id="btn-theme" title="Dark mode (D)" aria-label="Dark mode"><svg class="moon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><svg class="sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
@@ -47,10 +46,10 @@ if (new URLSearchParams(location.search).has("wound")) document.documentElement.
   </section>
 
   <aside class="side">
-    <button class="bigscan wound-only" id="btn-scan-big" title="Find, outline and measure the wound in the picture (S)">
+    <div class="bigscan wound-only" id="watch-big">
       <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      <span><b>Check wound</b><small id="scan-sub">Point the camera at the wound, hold still, press here</small></span>
-    </button>
+      <span><b>Watching for wounds</b><small id="scan-sub">Nothing to press. Just point the camera</small></span>
+    </div>
 
     <div class="panel wound-only" id="wound-first">
       <div class="panel-h">Wound <span class="meta" id="wound-first-meta"></span></div>
@@ -74,7 +73,7 @@ if (new URLSearchParams(location.search).has("wound")) document.documentElement.
       <div class="panel-b" id="alerts"></div>
     </div>
 
-    <div class="panel bedside-only" id="wound-panel" hidden>
+    <div class="panel bedside-only" id="wound-panel">
       <div class="panel-h">Wound <span class="meta" id="wound-meta"></span></div>
       <div class="panel-b" id="wound"></div>
     </div>
@@ -85,12 +84,12 @@ if (new URLSearchParams(location.search).has("wound")) document.documentElement.
     </div>
 
     <div class="panel wound-only">
-      <div class="panel-h">For a good check</div>
+      <div class="panel-h">For a good look</div>
       <div class="panel-b"><ul class="tips">
         <li>Good light, no flash glare</li>
         <li>About 30 cm away, the whole wound in view</li>
-        <li>Hold still while it checks (a few seconds)</li>
-        <li>Check again each day to see if it is healing</li>
+        <li>Hold still until the outline appears (a few seconds)</li>
+        <li>Show it again each day to see if it is healing</li>
       </ul><div class="faint" style="margin-top:8px">Derma helps you look; it is not a doctor. Show any open wound to a nurse or doctor.</div></div>
     </div>
   </aside>
@@ -173,7 +172,7 @@ if (new URLSearchParams(location.search).has("wound")) document.documentElement.
           <span class="chip" id="chip-touch" hidden><i class="dot"></i><span>Touch</span></span>
           <span class="chip" id="chip-cls"><i class="dot"></i><span>Classifier</span></span>
           <span class="chip" id="chip-animal"><i class="dot"></i><span>Animal model</span></span>
-          <span class="chip" id="chip-scan"><i class="dot"></i><span>Wound check idle</span></span>
+          <span class="chip" id="chip-scan"><i class="dot"></i><span>Watching for wounds</span></span>
         </div>
         <div class="faint mono" id="frame-meta" style="margin-top:6px"></div>
       </section>

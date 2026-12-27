@@ -14,7 +14,8 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script>
 // a computer gets the full screens of Derma for the Mac (desktop/). ?phone keeps this version
-if (matchMedia("(hover: hover) and (pointer: fine)").matches && innerWidth >= 900 && !new URLSearchParams(location.search).has("phone")) location.replace("desktop/");
+const ua = navigator.userAgent, small = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);      // an iPad says it is a Mac
+if (!small && !new URLSearchParams(location.search).has("phone")) location.replace("desktop/");
 </script>
 <script>let t = null; try { t = localStorage.getItem("theme"); } catch {} if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");</script>
 <link rel="stylesheet" href="app.css">
